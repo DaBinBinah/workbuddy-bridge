@@ -1,6 +1,6 @@
 # 更新日志
 
-## 未发布
+## 0.1.1 — 2026-12-24
 
 - 简介和关键词加入 `workbuddy-ai`、`workbuddyai`，方便在 Magpie 和 npm 里搜到
 
