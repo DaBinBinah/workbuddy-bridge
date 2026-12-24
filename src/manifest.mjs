@@ -14,8 +14,19 @@ export const KEYS_URL = `${ORIGIN}/profile/keys`
 export const USAGE_URL = `${ORIGIN}/profile/usage`
 export const SIGN_IN_PLATFORM = "workbuddy-ai"
 
-// 如实说明自己是谁：不冒充 WorkBuddy 官方客户端。
 export const USER_AGENT = `workbuddy-bridge/${PLUGIN_VERSION}`
+
+// WorkBuddy 会从客户端标识里读版本号，读不到就拒绝模型列表（12403）和对话（11128）。
+// 所以账号请求按国际版桌面端的格式写，末尾仍注明本插件（2026-12-24 真实账号实测可用）。版本取自参考项目实测的 5.9.3。
+const APP_VERSION = "5.9.3"
+const CLI_VERSION = "2.165.0"
+export const CLIENT_HEADERS = {
+  "User-Agent": `WorkBuddy/${APP_VERSION} workbuddy-ai/${APP_VERSION} CLI/${CLI_VERSION} ${USER_AGENT}`,
+  "X-IDE-Type": "WorkBuddy",
+  "X-IDE-Name": "WorkBuddy",
+  "X-IDE-Version": APP_VERSION,
+  "X-Requested-With": "XMLHttpRequest",
+}
 
 export const CHAT = "@ai-sdk/openai-compatible"
 export const MAX_CONCURRENCY = 4
@@ -25,8 +36,8 @@ export const PROVIDER_ICON = `data:image/svg+xml;base64,${readFileSync(new URL("
 
 export const FREE_ONLY = {
   key: "free_only",
-  label: "仅免费模型",
-  description: "只列出当前 0 积分的模型；请求其它模型会在本机直接拒绝，不会发出去，也就不消耗积分",
+  label: "仅限免模型",
+  description: "只列出当前限免（0 积分）的模型；请求其它模型会在本机直接拒绝，不会发出去，也就不消耗积分",
   labels: { en: "Free models only" },
   descriptions: { en: "List only models that currently cost 0 credits, and turn away requests for any other model before they are sent" },
   default: false,

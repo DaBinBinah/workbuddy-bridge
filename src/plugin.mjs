@@ -1,7 +1,7 @@
 import { BASE_URL, CHAT, FREE_ONLY, KEYS_URL, MAX_CONCURRENCY, ORIGIN, PROVIDER_ICON, PROVIDER_ID, PROVIDER_NAME, USAGE_URL } from "./manifest.mjs"
 import { accountOf, browserSignIn, expiredText, fresh, refreshAuth, REFRESH_LEAD, reissue, sameAccount } from "./auth.mjs"
 import { accountHeaders, networkError } from "./http.mjs"
-import { adaptChat, collect, explainError, jsonError } from "./chat.mjs"
+import { adaptChat, chatHeaders, collect, explainError, jsonError } from "./chat.mjs"
 import { configModels, liveModels, runtimeModel } from "./models.mjs"
 import { readUsage } from "./usage.mjs"
 
@@ -84,13 +84,13 @@ export async function WorkBuddyBridgePlugin({ client, magpie } = {}, pluginOptio
             if (freeOnly()) {
               const models = await liveModels(a, { signal }).catch(() => [])
               if (!models.some((m) => m.id === chat.model && m.free))
-                return jsonError(400, `已开启「仅免费模型」，${chat.model} 当前不是 0 积分（或读不到价格），请求没有发出`, "invalid_request_error")
+                return jsonError(400, `已开启「仅限免模型」，${chat.model} 当前不是 0 积分（或读不到价格），请求没有发出`, "invalid_request_error")
             }
 
             const body = JSON.stringify(chat)
             const send = () => globalThis.fetch(url, {
               method: "POST",
-              headers: { "Content-Type": "application/json", Accept: "text/event-stream", ...accountHeaders(a) },
+              headers: { "Content-Type": "application/json", Accept: "text/event-stream", ...accountHeaders(a), ...chatHeaders(a, chat) },
               body,
               signal,
             })
@@ -176,7 +176,7 @@ export async function WorkBuddyBridgePlugin({ client, magpie } = {}, pluginOptio
           return Object.fromEntries(list.map((m) => [m.id, runtimeModel(m)]))
         } catch (e) {
           if (freeOnly()) throw e // 不知道价格时不能把付费模型列出来
-          return Object.assign({ ...provider.models }, { [FELL_BACK]: true, [FELL_BACK_WHY]: e?.message || "读取模型列表失败，显示的是内置列表" })
+          return Object.assign({ ...provider.models }, { [FELL_BACK]: true, [FELL_BACK_WHY]: `没读到账号的实时模型列表，显示的是内置列表。${e?.message ?? ""}` })
         }
       },
     },

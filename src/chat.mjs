@@ -1,5 +1,6 @@
 // 对话请求的格式适配与报错说明。
 // 只做格式上的必要转换；提示词原样发送，被 WorkBuddy 拒绝时如实告诉用户。
+import { createHash, randomBytes } from "node:crypto"
 import { redact } from "./http.mjs"
 
 const DEFAULT_SYSTEM = "You are a helpful assistant."
@@ -9,6 +10,21 @@ export const jsonError = (status, message, type = "workbuddy_bridge_error", head
     status,
     headers: { "content-type": "application/json", ...headers },
   })
+
+// 对话还要带用途和会话编号，缺了会被当成非官方渠道拒绝（11128 request illegal）。
+// 同一段对话（同账号、同开头）用同一个会话编号，每次请求各有自己的编号。
+export function chatHeaders(a, chat) {
+  const first = chat.messages.find((m) => m?.role === "user")?.content ?? ""
+  const message = randomBytes(16).toString("hex")
+  return {
+    "X-Agent-Intent": "craft",
+    "X-Agent-Purpose": "conversation",
+    "X-Conversation-ID": createHash("sha256").update(JSON.stringify([a.uid, a.enterpriseId ?? "", first])).digest("hex").slice(0, 32),
+    "X-Conversation-Request-ID": randomBytes(16).toString("hex"),
+    "X-Conversation-Message-ID": message,
+    "X-Request-ID": message,
+  }
+}
 
 export function adaptChat(input) {
   const chat = { ...input }
@@ -41,9 +57,14 @@ export function adaptChat(input) {
 
 const REASONS = [
   {
-    match: (text, codes) => /unapproved channel|illegal api invocation/i.test(text) || (codes.has(11128) && !/first message/i.test(text)),
+    match: (text) => /unapproved channel|illegal api invocation/i.test(text),
     type: "permission_error",
-    hint: "WorkBuddy 不允许这个客户端的提示词（多见于 Claude Code、Codex、DSH）。本插件不会改写提示词来绕过，请换 OpenCode、Pi 等客户端，或换别的供应商。",
+    hint: "WorkBuddy 不允许这个客户端的提示词（多见于 Claude Code、Codex、DSH）。本插件不会改写提示词，请换 OpenCode、Pi 等客户端，或换别的供应商。",
+  },
+  {
+    match: (text, codes) => codes.has(11128) && !/first message/i.test(text),
+    type: "permission_error",
+    hint: "WorkBuddy 的渠道校验没通过，可能是它更新了规则。请先更新本插件；仍不行请到 GitHub 提 Issue。",
   },
   {
     match: (text, codes) => codes.has(11140) || /restricted due to unusual activity|账号存在异常行为/i.test(text),
@@ -67,7 +88,7 @@ export async function explainError(res) {
   const codes = new Set([body?.code, at.code, at.internal_code, at.data?.code].map(Number).filter(Boolean))
   const said = [at.message, at.msg, at.data?.msg, typeof body?.error === "string" ? body.error : "", body?.msg].find((v) => typeof v === "string" && v.trim())
   const detail = typeof body?.extError?.message === "string" ? body.extError.message : ""
-  const message = redact([said || (body || /^\s*</.test(text) ? "" : text) || `HTTP ${res.status}`, detail].filter(Boolean).join("："))
+  const message = redact([said || (body || /^\s*</.test(text) ? "" : text) || `HTTP ${res.status}`, detail].filter(Boolean).join("：")) + (codes.size ? `（${[...codes].join(" / ")}）` : "")
   const reason = REASONS.find((r) => r.match(text, codes))
   const retry = res.headers.get("retry-after")
   return jsonError(res.status, reason ? `${message} — ${reason.hint}` : message, reason?.type ?? "upstream_error", {

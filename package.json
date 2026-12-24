@@ -1,6 +1,6 @@
 {
   "name": "@yedabin/workbuddy-bridge",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "author": "DaBin (https://github.com/DaBinBinah)",
   "description": "workbuddy.ai 反代插件 / reverse proxy plugin for Magpie & OpenCode (unofficial): browser or API-key sign-in, live models and a credits card. workbuddy-ai / workbuddyai",
   "type": "module",

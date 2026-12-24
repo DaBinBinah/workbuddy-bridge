@@ -2,24 +2,43 @@
 import { BASE_URL, CHAT, PROVIDER_ID } from "./manifest.mjs"
 import { accountHeaders, call } from "./http.mjs"
 
+// 读不到实时列表时的备用，取自 2026-12-24 真实账号的列表
 // [id, 名称, 上下文, 输出上限, 思考档位]
 const BUILT_IN = [
-  ["default-model", "Default", 176000, 24000],
-  ["fast-model", "Fast", 200000, 32000],
-  ["balanced-model", "Balanced", 256000],
-  ["primary-model", "Primary", 272000, 72000],
-  ["deep-model", "Deep", 176000],
-  ["gpt-5.5", "GPT-5.5", 1000000],
-  ["gpt-5.4", "GPT-5.4", 272000],
-  ["gpt-5.3-codex", "GPT-5.3-Codex", 272000],
-  ["gemini-3.1-pro", "Gemini-3.1-Pro", 400000],
-  ["gemini-3.5-flash", "Gemini-3.5-Flash", 1000000, 65536],
-  ["glm-5.3", "GLM-5.3", 1000000, undefined, ["low", "high", "max"]],
-  ["glm-5.2", "GLM-5.2", 1000000, 48000, ["high", "xhigh"]],
-  ["hy3", "Hy3", 192000, 64000, ["low", "high"]],
+  ["auto", "Fast", 176000, 24000],
+  ["max-model", "Max", 272000, 72000],
+  ["hy4std", "Hy4", 960000, 64000, ["high"]],
+  ["hy4flash", "Hy4 flash", 960000, 64000, ["high"]],
+  ["hy4flash-free", "Hy4 flash", 960000, 64000, ["high"]],
+  ["deepseek-v4.1-flash-sg", "DeepSeek-V4.1-Flash", 1000000, 128000, ["low", "high", "max"]],
+  ["deepseek-v4.1-flash", "DeepSeek-V4.1-Flash", 1000000, 393216, ["low", "high", "max"]],
+  ["kimi-k3.2-flash", "Kimi-K3.2-Flash", 1000000, 128000, ["low", "medium", "high", "xhigh", "max"]],
+  ["kimi-k3.2-flash-paid", "Kimi-K3.2-Flash", 1000000, 128000, ["low", "medium", "high", "xhigh", "max"]],
+  ["qwen4-max", "Qwen4-Max", 1000000, 128000, ["low", "high", "xhigh"]],
+  ["gpt-6.3-astra", "GPT-6.3-Astra", 1000000, 128000, ["low", "medium", "high", "xhigh"]],
+  ["gpt-6.2-astra", "GPT-6.2-Astra", 1000000, 128000, ["low", "medium", "high", "xhigh", "max"]],
+  ["gpt-6-astra", "GPT-6-Astra", 1000000, 128000, ["low", "medium", "high", "xhigh", "max"]],
+  ["gpt-6.2-sol", "GPT-6.2-Sol", 1000000, 128000, ["low", "medium", "high", "xhigh", "max"]],
+  ["gpt-6.1-sol", "GPT-6.1-Sol", 1000000, 128000, ["low", "medium", "high", "xhigh", "max"]],
+  ["gpt-6-sol", "GPT-6-Sol", 1000000, 128000, ["low", "medium", "high", "xhigh", "max"]],
+  ["gpt-6.1-terra", "GPT-6.1-Terra", 1000000, 128000],
+  ["gpt-6-luna", "GPT-6-Luna", 1000000, 128000, ["low", "medium", "high", "xhigh", "max"]],
+  ["gpt-5.6-sol", "GPT-5.6-Sol", 1000000, 128000, ["low", "medium", "high", "xhigh", "max"]],
+  ["gpt-5.6-terra", "GPT-5.6-Terra", 1000000, 128000, ["low", "medium", "high", "xhigh", "max"]],
+  ["gpt-5.6-luna", "GPT-5.6-Luna", 1000000, 128000, ["low", "medium", "high", "xhigh", "max"]],
+  ["grok-4.7", "Grok-4.7", 500000, 128000, ["low", "medium", "high", "xhigh"]],
+  ["gemini-3.8-flash", "Gemini-3.8-Flash", 1000000, 65536, ["low", "medium", "high"]],
+  ["gemini-4-hydrogen", "Gemini-4-Hydrogen", 1000000, 65536, ["low", "medium", "high", "xhigh"]],
+  ["gemini-4-argon", "Gemini-4-Argon", 1000000, 65536, ["low", "medium", "high"]],
+  ["glm-5.4", "GLM-5.4", 1000000, 32768, ["low", "high", "max"]],
+  ["glm-5.3", "GLM-5.3", 1000000, 64000, ["low", "high", "max"]],
+  ["glm-5.3-flash", "GLM-5.3-Flash", 1000000, 131072, ["low", "high", "max"]],
+  ["kimi-k3.1-pro", "Kimi-K3.1-Pro", 1000000, 32000, ["low", "high", "max"]],
+  ["kimi-k3.1-pro-highspeed", "Kimi-K3.1-Pro-Highspeed", 1000000, 32000, ["low", "high", "max"]],
   ["kimi-k3", "Kimi-K3", 1000000, 32000],
-  ["kimi-k2.6", "Kimi-K2.6", 256000],
-  ["minimax-m3", "MiniMax-M3", 512000],
+  ["minimax-m4", "MiniMax-M4", 1000000, 128000, ["low", "medium", "high", "xhigh", "max"]],
+  ["minimax-m3.1-flash", "MiniMax-M3.1-Flash", 1000000, 128000, ["low", "medium", "high", "xhigh", "max"]],
+  ["step-5", "Step-5", 1000000, 64000, ["low", "medium", "high", "xhigh", "max"]],
 ]
 // 目录说支持图片，但服务端实际会把图片删掉的模型（参考项目实测）
 const NO_IMAGES = new Set(["glm-5.3-flash", "glm-5.3", "glm-5.2"])
@@ -65,6 +84,9 @@ function effortsOf(m) {
   return canTurnOff && !levels.includes("none") ? ["none", ...levels] : levels
 }
 
+// 只对付费套餐开放的模型（角标为 Pro Only）；「订阅优先」只是排队靠后，不算
+const isExclusive = (t) => t?.enabled !== false && /only|专属|仅限/i.test(`${t?.badge?.label ?? ""} ${t?.badge?.labelEn ?? ""}`)
+
 export function catalogOf(cfg) {
   const all = (Array.isArray(cfg?.models) ? cfg.models : []).filter((m) => typeof m?.id === "string" && m.id)
   const agents = cfg?.agents ?? cfg?.agent?.agents ?? []
@@ -73,6 +95,8 @@ export function catalogOf(cfg) {
   const byId = new Map(all.map((m) => [m.id, m]))
   // 有 cli 清单就按它来，再加上企业自定义模型；没有就用全部模型
   const ids = listed.length ? [...listed, ...all.filter((m) => m.id.startsWith("custom:")).map((m) => m.id)] : all.map((m) => m.id)
+  const tiers = (Array.isArray(cfg?.modelTiers) ? cfg.modelTiers : []).filter(isExclusive)
+  const pro = new Set(tiers.flatMap((t) => (Array.isArray(t.modelIds) ? t.modelIds : [])))
   return [...new Set(ids)].map((id) => {
     const m = byId.get(id) ?? { id }
     const rate = rateOf(m, cfg.modelPromotions)
@@ -85,6 +109,7 @@ export function catalogOf(cfg) {
       efforts: effortsOf(m),
       rate,
       free: rate === 0,
+      pro: pro.has(id),
     }
   })
 }
@@ -114,7 +139,8 @@ export const configModels = () => Object.fromEntries(DEFAULTS.map((m) => [m.id, 
 export const runtimeModel = (m) => ({
   id: m.id,
   providerID: PROVIDER_ID,
-  name: m.name,
+  // 在名字上标出限免和 Pro 专属，列表里一眼能区分
+  name: m.name + (m.free ? "（限免）" : m.pro ? "（Pro）" : ""),
   api: { id: m.id, url: BASE_URL, npm: CHAT },
   status: "active",
   headers: {},

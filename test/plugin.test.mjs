@@ -6,7 +6,7 @@ import { applyTokens, browserSignIn, epochMs, refreshAuth, sameAccount } from ".
 import { adaptChat } from "../src/chat.mjs"
 import { redact } from "../src/http.mjs"
 import { USER_AGENT } from "../src/manifest.mjs"
-import { catalogOf, creditsOf, rateOf } from "../src/models.mjs"
+import { catalogOf, creditsOf, rateOf, runtimeModel } from "../src/models.mjs"
 import { buildTeamUsage, buildUsage } from "../src/usage.mjs"
 
 const real = globalThis.fetch
@@ -87,7 +87,7 @@ test("浏览器登录：地址不是 workbuddy.ai 就停止；超时与取消都
   assert.equal((await waiting).type, "failed")
 })
 
-test("对话：如实标识客户端，提示词原样发送，流式直接透传", async () => {
+test("对话：带客户端标识与会话编号，提示词原样发送，流式直接透传", async () => {
   const log = serve({ "/v2/chat/completions": () => sse({ choices: [{ delta: { content: "你好" } }] }) })
   const { chat } = await open(signIn({ enterpriseId: "E" }))
   const system = "You are an AI agent powered by DeepSeek Harness."
@@ -95,10 +95,16 @@ test("对话：如实标识客户端，提示词原样发送，流式直接透�
   assert.match(await res.text(), /你好/)
   const [req] = log
   assert.equal(req.body.messages[0].content, system)
-  assert.equal(req.headers.get("user-agent"), USER_AGENT)
+  assert.match(req.headers.get("user-agent"), /^WorkBuddy\/[\d.]+ workbuddy-ai\//)
+  assert.ok(req.headers.get("user-agent").endsWith(USER_AGENT))
+  assert.equal(req.headers.get("x-agent-purpose"), "conversation")
   assert.equal(req.headers.get("x-enterprise-id"), "E")
   assert.equal(req.headers.get("x-api-key"), null)
   assert.equal(log.length, 1)
+  // 同一段对话会话编号不变，请求编号每次不同
+  await (await chat({ ...ask, stream: true, messages: [...ask.messages, { role: "assistant", content: "你好" }, { role: "user", content: "再来" }] })).text()
+  assert.equal(log[1].headers.get("x-conversation-id"), req.headers.get("x-conversation-id"))
+  assert.notEqual(log[1].headers.get("x-request-id"), req.headers.get("x-request-id"))
 })
 
 test("非流式请求：自动改流式再合并，含思考与工具调用", async () => {
@@ -207,7 +213,8 @@ test("报错说明：积分用完、账号受限、普通错误", async () => {
   }
   assert.equal((await say(429, 14018, "credits exhausted")).type, "insufficient_quota")
   assert.match((await say(403, 11140, "restricted")).message, /申诉/)
-  assert.equal((await say(500, 1, "boom")).message, "boom")
+  assert.match((await say(400, 11128, "request illegal")).message, /渠道校验/)
+  assert.equal((await say(500, 1, "boom")).message, "boom（1）")
   assert.equal((await say(400, 11128, "first message is not system prompt")).type, "upstream_error")
 })
 
@@ -215,6 +222,9 @@ test("模型目录：cli 清单 + 企业模型、倍率与免费标记", async (
   const list = catalogOf(CONFIG)
   assert.deepEqual(list.map((m) => m.id), ["free-one", "paid-one", "custom:a|b"])
   assert.deepEqual([list[0].free, list[0].efforts, list[1].rate, list[2].free], [true, ["none", "low", "high"], 0.34, false])
+  const tiers = (label) => catalogOf({ ...CONFIG, modelTiers: [{ enabled: true, badge: { label }, modelIds: ["paid-one"] }] }).find((m) => m.id === "paid-one")
+  assert.equal(runtimeModel(tiers("Pro Only")).name, "Paid One（Pro）")
+  assert.equal(runtimeModel(tiers("订阅优先")).name, "Paid One")
   assert.equal(catalogOf({ ...CONFIG, agents: null }).length, 4)
   assert.deepEqual(catalogOf({ models: null }), [])
   assert.deepEqual([creditsOf("0.50x"), creditsOf(0), creditsOf(""), creditsOf("abc")], [0.5, 0, undefined, undefined])
@@ -228,11 +238,14 @@ test("折扣：整天免费算免费，只在夜间免费不算", () => {
   assert.equal(rateOf({ id: "m", credits: "x1" }, promo({ validUntil: "2020-01-01" }, { factor: 0 })), 1)
 })
 
-test("仅免费模型：列表过滤，付费请求不发出；读不到价格时也不放行", async () => {
+test("仅限免模型：列表过滤，付费请求不发出；读不到价格时也不放行", async () => {
   const log = serve({ "/v3/config": () => ok(CONFIG), "/v2/chat/completions": () => sse({ choices: [{ delta: { content: "ok" } }] }) })
   const auth = signIn()
   const { plugin, chat } = await open(auth, { free_only: true })
-  assert.deepEqual(Object.keys(await plugin.provider.models({ models: {} }, { auth })), ["free-one"])
+  const listed = await plugin.provider.models({ models: {} }, { auth })
+  assert.deepEqual(Object.keys(listed), ["free-one"])
+  assert.match(listed["free-one"].name, /（限免）$/)
+  assert.equal(listed["free-one"].free, true)
   assert.equal((await chat(ask)).status, 400)
   assert.equal(log.filter((r) => r.path.endsWith("/completions")).length, 0)
   assert.equal((await chat({ ...ask, model: "free-one" })).status, 200)
@@ -245,6 +258,7 @@ test("模型列表读取失败时回退内置列表并注明", async () => {
   const { plugin } = await open(signIn())
   const got = await plugin.provider.models({ models: { a: {} } }, { auth: signIn() })
   assert.deepEqual([Object.keys(got), got[Symbol.for("magpie.fellBack")]], [["a"], true])
+  assert.match(got[Symbol.for("magpie.fellBackWhy")], /内置列表/)
 })
 
 test("额度：套餐与额外积分分开、合计决定用尽、带重置时间", () => {

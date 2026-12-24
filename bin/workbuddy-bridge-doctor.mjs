@@ -7,7 +7,7 @@ import { HOST, ORIGIN, PACKAGE_NAME, PLUGIN_VERSION, PROVIDER_ID } from "../src/
 import { redact } from "../src/http.mjs"
 
 const DEFAULT_GATEWAY = "http://127.0.0.1:3425"
-const CHEAP = ["deepseek-v4.1-flash", "hy3", "fast-model", "default-model"]
+const CHEAP = ["deepseek-v4.1-flash", "hy4flash-free", "hy4flash", "auto"]
 
 export async function runDoctor({ gateway = DEFAULT_GATEWAY, chat = false, fetchImpl = fetch, log = console.log } = {}) {
   let failures = 0

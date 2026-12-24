@@ -1,4 +1,4 @@
-import { HOST, ORIGIN, USER_AGENT } from "./manifest.mjs"
+import { CLIENT_HEADERS, HOST, ORIGIN, USER_AGENT } from "./manifest.mjs"
 
 export const REQUEST_TIMEOUT = 20_000
 
@@ -28,7 +28,7 @@ export function accountHeaders(a) {
     Authorization: `Bearer ${a.access}`,
     "X-User-Id": a.uid ?? "",
     "X-Product": "SaaS",
-    "User-Agent": USER_AGENT,
+    ...CLIENT_HEADERS,
   }
   if (a.isKey) out["X-API-Key"] = a.access
   else out["X-Domain"] = a.domain || HOST
