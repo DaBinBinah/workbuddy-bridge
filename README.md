@@ -27,7 +27,7 @@
 - **实时模型列表**：读取你账号自己的最新列表，标出积分倍率；名字后面带「（限免）」的当前 0 积分，带「（Pro）」的只有付费套餐能用。
 - **仅限免模型**开关：付费模型的请求在本机就被拦下，不消耗积分。
 - **积分卡片**：套餐积分、额外积分、团队积分和重置时间。
-- **每日签到**：在 Magpie 的「设置 → 用量 → 插件」里打开后，每天自动领一次签到积分，也可以点按钮立即签到。默认关闭；WorkBuddy 没有签到活动时不会领取。
+- **每日签到**：在 Magpie「用量」页的 WorkBuddy Bridge 账号下点「自动签到」，每天自动领一次签到积分，也可以点「立即签到」。供应商编辑页的「高级 → 路由」里也有同一个开关。默认关闭；WorkBuddy 没有签到活动时不会领取。
 - **团队账号**：在登录页选团队即可，和个人账号互不覆盖。
 
 ### 限制
@@ -73,7 +73,7 @@ A **reverse proxy plugin for [workbuddy.ai](https://www.workbuddy.ai/)**: use yo
 - **Live model list** from your own account, with credit multipliers. 「（限免）」 after a name means it currently costs 0 credits; 「（Pro）」 means paid plans only.
 - **Free models only** switch: requests for paid models are stopped locally, so no credits are spent.
 - **Credits card**: plan, extra and team credits, with the reset time.
-- **Daily check-in**: turn it on in Magpie under Settings → Usage → Plugins and it claims the daily credits once a day; there is also a button to check in right away. Off by default, and it claims nothing when WorkBuddy has no check-in event.
+- **Daily check-in**: click Auto check-in under the WorkBuddy Bridge account on Magpie's Usage page and it claims the daily credits once a day; Check in now does it right away. The same switch is in the provider's editor under Advanced → Routing. Off by default, and it claims nothing when WorkBuddy has no check-in event.
 - **Team accounts**: pick the team on the sign-in page; it stays separate from your personal account.
 
 ### Limits
