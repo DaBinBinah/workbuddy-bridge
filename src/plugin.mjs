@@ -1,6 +1,7 @@
 import { BASE_URL, CHAT, FREE_ONLY, KEYS_URL, MAX_CONCURRENCY, ORIGIN, PROVIDER_ICON, PROVIDER_ID, PROVIDER_NAME, USAGE_URL } from "./manifest.mjs"
 import { accountOf, browserSignIn, expiredText, fresh, refreshAuth, REFRESH_LEAD, reissue, sameAccount } from "./auth.mjs"
 import { accountHeaders, networkError } from "./http.mjs"
+import { checkIn } from "./checkin.mjs"
 import { adaptChat, chatHeaders, collect, explainError, jsonError } from "./chat.mjs"
 import { configModels, liveModels, runtimeModel } from "./models.mjs"
 import { readUsage } from "./usage.mjs"
@@ -139,6 +140,27 @@ export async function WorkBuddyBridgePlugin({ client, magpie } = {}, pluginOptio
           }
         } catch (e) {
           return { error: e?.message || "读取额度失败", signIn: "kept", windows: [] }
+        }
+      },
+
+      // Magpie 的每日签到（设置 → 用量 → 插件，默认关闭）
+      async checkin(getAuth) {
+        let a = accountOf(await getAuth())
+        if (!a) return { outcome: "failed", message: "还没有登录" }
+        if (a.isKey) return { outcome: "ineligible", message: "API Key 不能签到，请改用浏览器登录" }
+        a = await fresh(a, save)
+        try {
+          return await checkIn(a)
+        } catch (e) {
+          if (e?.status !== 401) throw e
+          const { account, gone } = await reissue(a, async () => getAuth(), save, e.invalidToken)
+          if (!account) return { outcome: gone ? "ineligible" : "failed", message: expiredText(a), signIn: gone ? "expired" : "kept" }
+          try {
+            return { ...(await checkIn(account)), signIn: "renewed" }
+          } catch (again) {
+            if (again?.status !== 401) throw again
+            return { outcome: "ineligible", message: "WorkBuddy 不接受插件签到，请到官方客户端签到" }
+          }
         }
       },
 

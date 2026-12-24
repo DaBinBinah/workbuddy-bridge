@@ -4,6 +4,7 @@ import * as entry from "../opencode.mjs"
 import v2 from "../opencode2.mjs"
 import { applyTokens, browserSignIn, epochMs, refreshAuth, sameAccount } from "../src/auth.mjs"
 import { adaptChat } from "../src/chat.mjs"
+import { checkIn } from "../src/checkin.mjs"
 import { redact } from "../src/http.mjs"
 import { USER_AGENT } from "../src/manifest.mjs"
 import { catalogOf, creditsOf, rateOf, runtimeModel } from "../src/models.mjs"
@@ -291,4 +292,74 @@ test("账号区分、时间单位与脱敏", () => {
   assert.deepEqual([epochMs(1798000000), epochMs(1798000000000), epochMs(5183999000), epochMs("x")], [1798000000000, 1798000000000, 0, 0])
   assert.equal(applyTokens({}, { accessToken: "a" }).expires, 0)
   assert.equal(redact("Bearer abc ck_secret eyJhbGci.eyJzdWIi.sig"), "Bearer *** ck_*** eyJ***")
+})
+
+const STATUS = "/v2/billing/meter/checkin-activity-status"
+const CLAIM = "/v2/billing/meter/daily-checkin"
+const checkin = async (auth, saved) => {
+  const { plugin, getAuth } = await open(auth, {}, saved)
+  return plugin.auth.checkin(getAuth)
+}
+
+test("签到：先查状态，没签才领取，带回积分和连签天数", async () => {
+  const log = serve({
+    [STATUS]: () => ok({ active: true, today_checked_in: false }),
+    [CLAIM]: () => ok({ credit: 25, streak_days: 2, message: "OK" }),
+  })
+  const auth = signIn()
+  assert.deepEqual(await checkin(auth), { outcome: "claimed", credit: 25, streak: 2, message: "OK" })
+  assert.deepEqual(log.map((r) => r.path), [STATUS, CLAIM])
+  assert.equal(log[1].host, "www.workbuddy.ai")
+  assert.equal(log[1].headers.get("authorization"), `Bearer ${auth.access}`)
+  assert.deepEqual(log[1].body, {})
+})
+
+test("签到：已签、活动没开、API Key 都不会去领取", async () => {
+  let log = serve({ [STATUS]: () => ok({ active: true, today_checked_in: true, today_credit: 25, streak_days: 0 }) })
+  assert.deepEqual(await checkin(signIn()), { outcome: "done", credit: 25 })
+  assert.equal(log.length, 1)
+  log = serve({ [STATUS]: () => ok({ active: false }) })
+  assert.equal((await checkin(signIn())).outcome, "inactive")
+  assert.equal(log.length, 1)
+  log = serve({})
+  assert.equal((await checkin({ type: "api", key: "ck_x" })).outcome, "ineligible")
+  assert.equal(log.length, 0)
+})
+
+test("签到：业务码分别对应已签、不符合条件、活动结束；被安全检查拦下当天不再重试", async () => {
+  const claim = (reply) => serve({ [STATUS]: () => ok({ active: true }), [CLAIM]: reply })
+  for (const [code, outcome] of [[1001, "done"], [1002, "ineligible"], [1003, "inactive"]]) {
+    claim(() => fail(200, code, "said"))
+    assert.equal((await checkin(signIn())).outcome, outcome)
+  }
+  const log = claim(() => fail(500, 10000, "This check-in was blocked for security reasons. Please try again later."))
+  const out = await checkin(signIn())
+  assert.equal(out.outcome, "failed")
+  assert.equal(log.filter((r) => r.path === CLAIM).length, 1)
+  const wait = Date.parse(out.until) - Date.now()
+  assert.ok(wait > 0 && wait <= DAY)
+  assert.equal(new Date(Date.parse(out.until) + 8 * 3600_000).toISOString().slice(11, 19), "00:00:00")
+})
+
+test("签到：服务端临时出错最多再试两次；断网抛出，由 Magpie 稍后再试", async () => {
+  const log = serve({ [STATUS]: () => ok({ active: true }), [CLAIM]: () => fail(502, 0, "bad gateway") })
+  assert.equal((await checkIn(signIn(), { waits: [0, 0] })).outcome, "failed")
+  assert.equal(log.filter((r) => r.path === CLAIM).length, 3)
+  globalThis.fetch = async () => { throw new TypeError("fetch failed") }
+  await assert.rejects(checkin(signIn()), /连不上/)
+})
+
+test("签到：401 续期后再签；续期后仍被拒就不再重复", async () => {
+  const saved = []
+  const refresh = () => ok({ accessToken: "new", refreshToken: "r-new", expiresIn: 3600 })
+  let log = serve({
+    [STATUS]: (r) => (r.headers.get("authorization") === "Bearer new" ? ok({ active: true }) : fail(401, 401, "no")),
+    [CLAIM]: () => ok({ credit: 25 }),
+    "/v2/plugin/auth/token/refresh": refresh,
+  })
+  assert.deepEqual(await checkin(signIn(), saved), { outcome: "claimed", credit: 25, signIn: "renewed" })
+  assert.equal(saved.length, 1)
+  log = serve({ [STATUS]: () => ok({ active: true }), [CLAIM]: () => fail(401, 401, "no"), "/v2/plugin/auth/token/refresh": refresh })
+  assert.equal((await checkin(signIn())).outcome, "ineligible")
+  assert.equal(log.filter((r) => r.path === CLAIM).length, 2)
 })

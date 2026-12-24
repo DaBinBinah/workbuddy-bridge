@@ -17,9 +17,9 @@ export const SIGN_IN_PLATFORM = "workbuddy-ai"
 export const USER_AGENT = `workbuddy-bridge/${PLUGIN_VERSION}`
 
 // WorkBuddy 会从客户端标识里读版本号，读不到就拒绝模型列表（12403）和对话（11128）。
-// 所以账号请求按国际版桌面端的格式写，末尾仍注明本插件（2026-12-24 真实账号实测可用）。版本取自参考项目实测的 5.9.3。
-const APP_VERSION = "5.9.3"
-const CLI_VERSION = "2.165.0"
+// 所以账号请求按国际版桌面端的格式写，末尾仍注明本插件（2026-12-24 真实账号实测可用）。版本取自 magpie-community/plugins 核对过的 5.12.5（从这版起有每日签到）。
+const APP_VERSION = "5.12.5"
+const CLI_VERSION = "2.181.0"
 export const CLIENT_HEADERS = {
   "User-Agent": `WorkBuddy/${APP_VERSION} workbuddy-ai/${APP_VERSION} CLI/${CLI_VERSION} ${USER_AGENT}`,
   "X-IDE-Type": "WorkBuddy",
